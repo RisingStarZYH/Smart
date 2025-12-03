@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OODaiP 聊天室 - {{ server_name }}</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        /* --- 全局样式 (复用登录页风格) --- */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+        }
+
+        body {
+            /* 米色波点背景 */
+            background-color: #f7f7e8;
+            background-image: radial-gradient(#dcdcc6 2px, transparent 2px);
+            background-size: 20px 20px;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            color: #555;
+            overflow: hidden; /* 防止整个页面滚动 */
+        }
+
+        /* --- 顶部导航栏 --- */
+        header {
+            background-color: #8B4513; /* 深棕色 */
+            height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 30px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            flex-shrink: 0;
+            z-index: 10;
+        }
+
+        .logo {
+            color: #fff;
+            font-size: 20px;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .user-profile {
+            color: #fff;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+        }
+
+        .btn-logout {
+            background-color: #a05a2c;
+            color: white;
+            border: none;
+            padding: 6px 15px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            transition: background 0.3s;
+        }
+
+        .btn-logout:hover {
+            background-color: #b56b3b;
+        }
+
+        /* --- 主体布局 (Flex) --- */
+        .main-container {
+            flex: 1;
+            display: flex;
+            overflow: hidden; /* 内部滚动 */
+            max-width: 1400px;
+            width: 100%;
+            margin: 0 auto;
+        }
+
+        /* --- 左侧侧边栏 (用户列表) --- */
+        aside {
+            width: 260px;
+            background: #fff;
+            border-right: 1px solid #e0e0d0;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .sidebar-header {
+            padding: 20px;
+            border-bottom: 1px solid #f0f0f0;
+        }
+
+        .sidebar-header h3 {
+            color: #8B4513;
+            font-size: 16px;
+            margin-bottom: 5px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .online-count {
+            font-size: 12px;
+            color: #999;
+        }
+
+        .user-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px 0;
+        }
+
+        .user-item {
+            padding: 12px 20px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .user-item:hover {
+            background-color: #f9f9f2;
+        }
+
+        .user-item.active {
+            background-color: #f3e5d8; /* 当前选中的高亮色 */
+        }
+
+        .avatar {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background-color: #e6dace;
+            color: #8B4513;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 14px;
+            font-weight: bold;
+            flex-shrink: 0;
+        }
+
+        /* 为特定的头像设置不同的背景色，模仿图片 */
+        .avatar.brown { background-color: #8B4513; color: white; }
+        .avatar.orange { background-color: #dcbfa5; color: #5e3b25; }
+        
+        .user-info {
+            flex: 1;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .user-name {
+            font-size: 14px;
+            color: #555;
+        }
+        
+        .tag-me {
+            background: #e0e0e0;
+            color: #666;
+            font-size: 10px;
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+
+        /* --- 右侧聊天区域 --- */
+        main {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+
+        /* 聊天记录显示区 */
+        .chat-history {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        /* 滚动条美化 */
+        .chat-history::-webkit-scrollbar, .user-list::-webkit-scrollbar {
+            width: 6px;
+        }
+        .chat-history::-webkit-scrollbar-thumb, .user-list::-webkit-scrollbar-thumb {
+            background: #dcdcc6;
+            border-radius: 3px;
+        }
+
+        /* 系统消息 */
+        .message-system {
+            align-self: center;
+            background-color: #e6e6d8;
+            color: #888;
+            font-size: 12px;
+            padding: 5px 15px;
+            border-radius: 20px;
+            margin: 10px 0;
+        }
+
+        /* 消息行结构 */
+        .message-row {
+            display: flex;
+            gap: 15px;
+            max-width: 70%;
+        }
+
+        /* 别人的消息 (左对齐) */
+        .message-row.left {
+            align-self: flex-start;
+        }
+
+        /* 自己的消息 (右对齐) */
+        .message-row.right {
+            align-self: flex-end;
+            flex-direction: row-reverse; /* 反转头像和气泡的顺序 */
+        }
+
+        .message-content {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .message-meta {
+            font-size: 12px;
+            color: #999;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .message-row.right .message-meta {
+            justify-content: flex-end;
+        }
+
+        .message-bubble {
+            padding: 10px 15px;
+            border-radius: 10px;
+            font-size: 14px;
+            line-height: 1.5;
+            position: relative;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+            word-wrap: break-word;
+        }
+
+        /* 别人气泡样式 */
+        .message-row.left .message-bubble {
+            background-color: #fff;
+            color: #333;
+            border-top-left-radius: 0; /* 左上角直角 */
+        }
+
+        /* 自己气泡样式 */
+        .message-row.right .message-bubble {
+            background-color: #fff; 
+            border: 1px solid #e6dace;
+            color: #333;
+            border-top-right-radius: 0; /* 右上角直角 */
+        }
+        
+        /* 图片中自己的气泡是深棕色的情况 (Highlight) */
+        .message-row.right.highlight .message-bubble {
+             background-color: #8B4513;
+             color: white;
+        }
+
+        /* --- 底部输入区 --- */
+        .chat-input-area {
+            background: #fff;
+            border-top: 1px solid #e0e0d0;
+            padding: 15px 20px;
+            height: 160px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .toolbar {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 10px;
+            color: #888;
+        }
+
+        .toolbar i {
+            cursor: pointer;
+            transition: color 0.2s;
+        }
+
+        .toolbar i:hover {
+            color: #8B4513;
+        }
+
+        .input-box {
+            flex: 1;
+            width: 100%;
+            border: none;
+            outline: none;
+            resize: none; /* 禁止拖动大小 */
+            font-size: 14px;
+            color: #333;
+        }
+
+        .input-footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 5px;
+            font-size: 12px;
+            color: #aaa;
+        }
+
+        .btn-send {
+            background-color: #8B4513;
+            color: white;
+            border: none;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%; /* 圆形按钮 */
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 16px;
+            transition: background 0.3s, transform 0.1s;
+        }
+
+        .btn-send:hover {
+            background-color: #6d360f;
+            transform: scale(1.05);
+        }
+        
+        .footer-tips span {
+            margin-right: 15px;
+        }
+        
+        .footer-tips i {
+            margin-right: 4px;
+        }
+
+        /* Emoji Picker (Simple) */
+        .emoji-picker {
+            display: none;
+            position: absolute;
+            bottom: 170px;
+            left: 20px;
+            background: white;
+            border: 1px solid #ccc;
+            padding: 10px;
+            border-radius: 5px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            flex-wrap: wrap;
+            width: 200px;
+            gap: 5px;
+        }
+        .emoji-picker span {
+            cursor: pointer;
+            font-size: 20px;
+            padding: 5px;
+        }
+        .emoji-picker span:hover {
+            background-color: #f0f0f0;
+        }
+
+        /* --- 音乐卡片样式 --- */
+        .music-card {
+            display: flex;
+            align-items: center;
+            background: #fff;
+            border-radius: 10px;
+            padding: 10px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            max-width: 320px;
+            border: 1px solid #eee;
+            margin-top: 5px;
+        }
+        
+        .music-cover {
+            width: 64px;
+            height: 64px;
+            border-radius: 8px;
+            object-fit: cover;
+            margin-right: 12px;
+            background-color: #f0f0f0;
+        }
+        
+        .music-info {
+            flex: 1;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        
+        .music-title {
+            font-size: 14px;
+            font-weight: bold;
+            color: #333;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        
+        .music-singer {
+            font-size: 12px;
+            color: #888;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        
+        .music-player {
+            width: 100%;
+            height: 24px;
+            margin-top: 2px;
+        }
+
+        .music-error {
+            font-size: 12px;
+            color: #e74c3c;
+            margin-top: 5px;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        /* --- 天气卡片样式 --- */
+        .weather-card {
+            background: linear-gradient(to bottom right, #6dd5fa, #2980b9);
+            color: white;
+            border-radius: 12px;
+            padding: 15px;
+            width: 280px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin-top: 5px;
+        }
+
+        .weather-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            margin-bottom: 10px;
+            border-bottom: 1px solid rgba(255,255,255,0.3);
+            padding-bottom: 5px;
+        }
+
+        .weather-city {
+            font-size: 20px;
+            font-weight: bold;
+        }
+
+        .weather-temp {
+            font-size: 24px;
+            font-weight: bold;
+        }
+
+        .weather-body {
+            font-size: 13px;
+            line-height: 1.6;
+        }
+
+        .weather-item {
+            display: flex;
+            margin-bottom: 4px;
+        }
+
+        .weather-label {
+            width: 70px;
+            opacity: 0.8;
+        }
+
+        .weather-value {
+            flex: 1;
+        }
+        
+        .weather-tips {
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px dashed rgba(255,255,255,0.3);
+            font-size: 12px;
+        }
+        
+        .weather-tip-item {
+            margin-bottom: 3px;
+            display: flex;
+            gap: 5px;
+        }
+
+        /* 响应式调整 */
+        @media (max-width: 768px) {
+            aside { display: none; } /* 移动端暂隐藏侧边栏，或做成抽屉式 */
+            .main-container { width: 100%; }
+            .message-row { max-width: 90%; }
+        }
+
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="logo">
+            <i class="fas fa-comments"></i>
+            <span>OODaiP聊天室</span>
+        </div>
+        <div class="header-right">
+            <div class="user-profile">
+                <i class="fas fa-user-circle"></i>
+                <span>{{ nickname }} ({{ server_name }})</span>
+            </div>
+            <button class="btn-logout" onclick="logout()">
+                <i class="fas fa-sign-out-alt"></i> 退出
+            </button>
+        </div>
+    </header>
+
+    <div class="main-container">
+        
+        <aside>
+            <div class="sidebar-header">
+                <h3><i class="fas fa-users"></i> 在线用户</h3>
+                <span class="online-count" id="onlineCount">当前 0 人在线</span>
+            </div>
+            <div class="user-list" id="userList">
+                <!-- User List Items will be injected here -->
+            </div>
+        </aside>
+
+        <main>
+            <div class="chat-history" id="chatHistory">
+                <div class="message-system">欢迎来到OODaiP聊天室 - {{ server_name }}</div>
+                <!-- Chat messages will be injected here -->
+            </div>
+
+            <!-- Emoji Picker -->
+            <div class="emoji-picker" id="emojiPicker">
+                <span>😊</span><span>😂</span><span>🥺</span><span>😠</span>
+                <span>👍</span><span>❤️</span><span>🎉</span><span>🤔</span>
+                <span>😎</span><span>😭</span><span>👀</span><span>🔥</span>
+            </div>
+
+            <div class="chat-input-area">
+                <div class="toolbar">
+                    <i class="far fa-smile" title="表情" onclick="toggleEmoji()"></i>
+                    <i class="fas fa-history" title="历史记录" onclick="showHistory()"></i>
+                    <i class="far fa-image" title="发送图片" onclick="notImplemented()"></i>
+                </div>
+                <textarea id="messageInput" class="input-box" placeholder="输入消息..." maxlength="500"></textarea>
+                <div class="input-footer">
+                    <div class="footer-tips">
+                        <span id="charCount">0 / 500 字符</span>
+                        <span><i class="fas fa-at"></i> 支持@提及</span>
+                        <span><i class="far fa-smile"></i> 支持表情</span>
+                    </div>
+                    <button class="btn-send" onclick="sendMessage()">
+                        <i class="fas fa-paper-plane"></i>
+                    </button>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- SocketIO Client -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+    <script>
+        const socket = io();
+        const myNickname = "{{ nickname }}";
+        const chatHistory = document.getElementById('chatHistory');
+        const messageInput = document.getElementById('messageInput');
+        const charCount = document.getElementById('charCount');
+        const userList = document.getElementById('userList');
+        const onlineCount = document.getElementById('onlineCount');
+
+        // --- 1. Socket Events ---
+
+        socket.on('connect', () => {
+            console.log('Connected to server');
+        });
+
+        socket.on('message', (data) => {
+            if (data.type === 'system') {
+                appendSystemMessage(data.content);
+            } else {
+                appendUserMessage(data);
+            }
+        });
+
+        socket.on('update_users', (users) => {
+            renderUserList(users);
+        });
+
+        // --- 2. UI Functions ---
+
+        function appendSystemMessage(text) {
+            const div = document.createElement('div');
+            div.className = 'message-system';
+            div.textContent = text;
+            chatHistory.appendChild(div);
+            scrollToBottom();
+        }
+
+        function appendUserMessage(data) {
+            const isMe = data.nickname === myNickname;
+            const alignClass = isMe ? 'right highlight' : 'left'; // Use highlight for me
+            const avatarClass = isMe ? 'brown' : 'orange';
+            const avatarChar = data.nickname.charAt(0);
+
+            const html = `
+                <div class="message-row ${alignClass}">
+                    <div class="avatar ${avatarClass}">${avatarChar}</div>
+                    <div class="message-content">
+                        <div class="message-meta">
+                            <span>${isMe ? data.timestamp : data.nickname}</span>
+                            <span>${isMe ? data.nickname : data.timestamp}</span>
+                        </div>
+                        <div class="message-bubble">
+                            ${data.is_html ? data.content : escapeHtml(data.content)}
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            chatHistory.insertAdjacentHTML('beforeend', html);
+            scrollToBottom();
+        }
+
+        function renderUserList(users) {
+            onlineCount.textContent = `当前 ${users.length} 人在线`;
+            userList.innerHTML = '';
+            
+            users.forEach(user => {
+                const isMe = user.nickname === myNickname;
+                const avatarClass = isMe ? 'brown' : 'orange';
+                const activeClass = isMe ? 'active' : '';
+                
+                const div = document.createElement('div');
+                div.className = `user-item ${activeClass}`;
+                div.onclick = () => mentionUser(user.nickname);
+                
+                div.innerHTML = `
+                    <div class="avatar ${avatarClass}">${user.nickname.charAt(0)}</div>
+                    <div class="user-info">
+                        <span class="user-name">${user.nickname}</span>
+                        ${isMe ? '<span class="tag-me">你</span>' : ''}
+                    </div>
+                `;
+                userList.appendChild(div);
+            });
+        }
+
+        function scrollToBottom() {
+            chatHistory.scrollTop = chatHistory.scrollHeight;
+        }
+
+        function sendMessage() {
+            const text = messageInput.value.trim();
+            if (!text) return;
+
+            socket.emit('send_message', { content: text });
+            messageInput.value = '';
+            updateCharCount();
+        }
+
+        // --- 3. Input Handling ---
+
+        messageInput.addEventListener('input', updateCharCount);
+        
+        function updateCharCount() {
+            const len = messageInput.value.length;
+            charCount.textContent = `${len} / 500 字符`;
+        }
+
+        messageInput.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter' && !e.ctrlKey) {
+                e.preventDefault();
+                sendMessage();
+            }
+        });
+
+        // --- 4. Features ---
+
+        function mentionUser(name) {
+            if (name === myNickname) return;
+            const currentText = messageInput.value;
+            messageInput.value = currentText + (currentText && !currentText.endsWith(' ') ? ' ' : '') + `@${name} `;
+            messageInput.focus();
+            updateCharCount();
+        }
+
+        function toggleEmoji() {
+            const picker = document.getElementById('emojiPicker');
+            picker.style.display = picker.style.display === 'flex' ? 'none' : 'flex';
+        }
+
+        // Add emoji click handlers
+        document.querySelectorAll('.emoji-picker span').forEach(span => {
+            span.addEventListener('click', function() {
+                messageInput.value += this.textContent;
+                document.getElementById('emojiPicker').style.display = 'none';
+                updateCharCount();
+                messageInput.focus();
+            });
+        });
+
+        function showHistory() {
+            alert('历史记录功能正在建设中...');
+        }
+
+        function notImplemented() {
+             alert('该功能正在建设中...');
+        }
+
+        function logout() {
+            if(confirm('确定要退出聊天室吗？')) {
+                window.location.href = '/logout';
+            }
+        }
+
+        function escapeHtml(text) {
+            return text
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+    </script>
+</body>
+</html>

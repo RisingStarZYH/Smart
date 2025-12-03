@@ -1,0 +1,9 @@
+flask
+flask-socketio
+eventlet
+requests
+pyncm
+qrcode
+pillow
+openai
+gunicorn

@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OODaiP 聊天室 - 登录</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        /* --- 全局样式重置 --- */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+        }
+
+        body {
+            /* 浅米色背景 + 波点纹理模拟 */
+            background-color: #f7f7e8;
+            background-image: radial-gradient(#dcdcc6 2px, transparent 2px);
+            background-size: 20px 20px;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            color: #555;
+        }
+
+        /* --- 顶部导航栏 --- */
+        header {
+            background-color: #8B4513; /* 深棕色 */
+            height: 60px;
+            display: flex;
+            align-items: center;
+            padding: 0 50px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+
+        .logo {
+            color: #fff;
+            font-size: 20px;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        /* --- 中间主要内容区 --- */
+        .main-container {
+            flex: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            padding-bottom: 50px;
+        }
+
+        /* 登录卡片 */
+        .login-card {
+            background: #fff;
+            width: 400px;
+            padding: 40px 30px;
+            border-radius: 10px;
+            box-shadow: 0 10px 25px rgba(139, 69, 19, 0.1); /* 棕色系的阴影 */
+            text-align: center;
+            position: relative;
+            max-width: 90%;
+        }
+
+        /* 卡片顶部的圆形图标 */
+        .card-icon {
+            width: 60px;
+            height: 60px;
+            background-color: #f3e5d8;
+            color: #8B4513;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 24px;
+            margin: 0 auto 15px auto;
+        }
+
+        .login-card h2 {
+            color: #8B4513;
+            font-size: 24px;
+            margin-bottom: 10px;
+            font-weight: normal;
+        }
+
+        .login-card p.subtitle {
+            color: #999;
+            font-size: 14px;
+            margin-bottom: 30px;
+        }
+
+        /* --- 表单样式 --- */
+        .form-group {
+            text-align: left;
+            margin-bottom: 20px;
+        }
+
+        .form-group label {
+            display: block;
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 8px;
+            font-weight: bold;
+        }
+
+        .input-wrapper {
+            position: relative;
+        }
+
+        .input-wrapper i {
+            position: absolute;
+            left: 15px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #a67c52; /* 浅棕色图标 */
+        }
+
+        .form-control {
+            width: 100%;
+            padding: 12px 15px 12px 40px; /* 左侧留出图标位置 */
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+            color: #333;
+            background-color: #fff;
+            outline: none;
+            transition: border-color 0.3s;
+        }
+
+        .form-control:focus {
+            border-color: #8B4513;
+        }
+
+        /* 下拉菜单特殊处理 */
+        select.form-control {
+            appearance: none; /* 移除默认箭头 */
+            cursor: pointer;
+        }
+        
+        /* 自定义下拉箭头 */
+        .input-wrapper::after {
+            content: '\f107'; /* FontAwesome 下箭头 */
+            font-family: "Font Awesome 6 Free";
+            font-weight: 900;
+            position: absolute;
+            right: 15px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #999;
+            pointer-events: none;
+        }
+        /* 仅在 select 的 wrapper 上显示自定义箭头 */
+        .input-wrapper.select-wrapper::after {
+            display: block;
+        }
+        .input-wrapper:not(.select-wrapper)::after {
+            display: none;
+        }
+
+        .hint-text {
+            font-size: 12px;
+            color: #aaa;
+            text-align: left;
+            margin-top: -15px;
+            margin-bottom: 20px;
+            font-style: italic;
+        }
+
+        /* 登录按钮 */
+        .btn-login {
+            width: 100%;
+            background-color: #8B4513;
+            color: white;
+            padding: 12px;
+            border: none;
+            border-radius: 5px;
+            font-size: 16px;
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 10px;
+            transition: background-color 0.3s;
+        }
+
+        .btn-login:hover {
+            background-color: #6d360f;
+        }
+
+        /* 底部链接 */
+        .card-footer-links {
+            margin-top: 20px;
+            font-size: 12px;
+            color: #999;
+        }
+        
+        .card-footer-links a {
+            color: #8B4513;
+            text-decoration: none;
+        }
+
+        /* --- 页面底部 --- */
+        footer {
+            text-align: center;
+            font-size: 12px;
+            color: #aaa;
+            padding: 20px;
+        }
+
+        /* 响应式调整 */
+        @media (max-width: 480px) {
+            header { padding: 0 20px; }
+            .login-card { padding: 30px 20px; width: 100%; box-shadow: none; background: transparent; }
+            .login-card h2 { font-size: 20px; }
+        }
+
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="logo">
+            <i class="fas fa-comments"></i>
+            <span>OODaiP聊天室</span>
+        </div>
+    </header>
+
+    <div class="main-container">
+        <div class="login-card">
+            <div class="card-icon">
+                <i class="fas fa-comments"></i>
+            </div>
+            <h2>欢迎来到聊天室</h2>
+            <p class="subtitle">请登录后开始聊天</p>
+
+            <form id="loginForm">
+                <div class="form-group">
+                    <label>昵称</label>
+                    <div class="input-wrapper">
+                        <i class="fas fa-user"></i>
+                        <input type="text" id="nickname" class="form-control" placeholder="请输入您的昵称" required>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>密码</label>
+                    <div class="input-wrapper">
+                        <i class="fas fa-lock"></i>
+                        <input type="password" id="password" class="form-control" placeholder="请输入密码" required>
+                    </div>
+                </div>
+                <p class="hint-text">提示：固定密码为 123456</p>
+
+                <div class="form-group">
+                    <label>服务器地址</label>
+                    <div class="input-wrapper select-wrapper">
+                        <i class="fas fa-server"></i>
+                        <select id="server" class="form-control" required>
+                            <option value="">选择服务器</option>
+                            {% for server in servers %}
+                            <option value="{{ server.code }}">{{ server.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn-login">
+                    <i class="fas fa-sign-in-alt"></i> 登 录
+                </button>
+
+                <div class="card-footer-links">
+                    登录即表示您同意我们的 <a href="#">使用条款</a> 和 <a href="#">隐私政策</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <footer>
+        © 2023 OODaiP聊天室 | 复古暖光风格设计
+    </footer>
+
+    <script>
+        document.getElementById('loginForm').addEventListener('submit', function(e) {
+            e.preventDefault(); // 阻止表单默认提交刷新
+
+            // 获取输入值
+            const nickname = document.getElementById('nickname').value;
+            const password = document.getElementById('password').value;
+            const server = document.getElementById('server').value;
+
+            // 发送登录请求
+            fetch('/api/login', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    nickname: nickname,
+                    password: password,
+                    server: server
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    // 登录成功，跳转
+                    window.location.href = '/chat';
+                } else {
+                    // 登录失败
+                    alert(data.message);
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('登录请求失败，请稍后重试');
+            });
+        });
+    </script>
+</body>
+</html>
