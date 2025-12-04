@@ -1,4 +1,4 @@
-# OODaiP Chatroom V1
+# Smart Chatroom V1
 
 ## Project Structure
 
