@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+
+{% block title %}我的仪表盘 - {{ settings.app_name }}{% endblock %}
+
+{% block content %}
+<div class="layui-row layui-col-space15">
+    <div class="layui-col-md12">
+        <div class="layui-card">
+            <div class="layui-card-header">最新报告</div>
+            <div class="layui-card-body">
+                <p>暂无最新舆情分析报告。</p>
+            </div>
+        </div>
+    </div>
+    
+    <div class="layui-col-md12">
+        <div class="layui-card">
+            <div class="layui-card-header">数据报表</div>
+            <div class="layui-card-body">
+                <p>数据统计图表区域（开发中...）</p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

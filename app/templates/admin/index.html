@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block title %}仪表盘 - {{ settings.app_name }}{% endblock %}
+
+{% block content %}
+<div class="layui-row layui-col-space15">
+    <div class="layui-col-md12">
+        <div class="layui-card">
+            <div class="layui-card-header">欢迎回来，管理员</div>
+            <div class="layui-card-body">
+                <p>这是系统管理后台。</p>
+                <br>
+                <div class="layui-btn-container">
+                    <a href="{{ url_for('admin.user_list') }}" class="layui-btn layui-btn-primary">管理用户</a>
+                    <a href="{{ url_for('admin.settings') }}" class="layui-btn layui-btn-primary">系统设置</a>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="layui-col-md6">
+        <div class="layui-card">
+            <div class="layui-card-header">系统状态</div>
+            <div class="layui-card-body">
+                <p>运行正常</p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

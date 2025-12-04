@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ settings.app_name }}{% endblock %}</title>
+  <link href="{{ url_for('static', filename='layui/css/layui.css') }}" rel="stylesheet">
+  <style>
+    body { background-color: #f2f2f2; }
+    .layui-header { background-color: #393D49; }
+    .layui-layout-admin .layui-logo { color: #fff; font-weight: bold; }
+    .layui-card-header { font-weight: bold; }
+    .content-padding { padding: 15px; }
+  </style>
+</head>
+<body>
+<div class="layui-layout layui-layout-admin">
+  <div class="layui-header">
+    <div class="layui-logo layui-hide-xs layui-bg-black">{{ settings.app_name }}</div>
+    <!-- Header Menu -->
+    <ul class="layui-nav layui-layout-right">
+      <li class="layui-nav-item layui-hide layui-show-md-inline-block">
+        <a href="javascript:;">
+          <img src="//tva1.sinaimg.cn/crop.0.0.118.118.180/5db11ff4gw1e77d3nqrv8j203b03cweg.jpg" class="layui-nav-img">
+          {{ session.get('username', 'User') }}
+        </a>
+        <dl class="layui-nav-child">
+          <dd><a href="{{ url_for('auth.logout') }}">退出</a></dd>
+        </dl>
+      </li>
+    </ul>
+  </div>
+  
+  <div class="layui-side layui-bg-black">
+    <div class="layui-side-scroll">
+      <!-- Left Menu -->
+      <ul class="layui-nav layui-nav-tree" lay-filter="test">
+        {% if session.get('role') == 'admin' %}
+        <li class="layui-nav-item {% if request.endpoint == 'admin.dashboard' %}layui-this{% endif %}">
+          <a href="{{ url_for('admin.dashboard') }}">仪表盘</a>
+        </li>
+        <li class="layui-nav-item {% if 'user' in request.endpoint %}layui-this{% endif %}">
+          <a href="{{ url_for('admin.user_list') }}">用户管理</a>
+        </li>
+        <li class="layui-nav-item {% if request.endpoint == 'admin.settings' %}layui-this{% endif %}">
+          <a href="{{ url_for('admin.settings') }}">系统设置</a>
+        </li>
+        {% else %}
+        <li class="layui-nav-item {% if request.endpoint == 'dashboard.index' %}layui-this{% endif %}">
+          <a href="{{ url_for('dashboard.index') }}">我的仪表盘</a>
+        </li>
+        {% endif %}
+        
+        <!-- Common Modules -->
+        <li class="layui-nav-item">
+            <a href="{{ url_for('collection.collection_page') }}">数据采集管理</a>
+        </li>
+      </ul>
+    </div>
+  </div>
+  
+  <div class="layui-body">
+    <!-- Body Content -->
+    <div class="content-padding">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            {% for category, message in messages %}
+              <div class="layui-alert layui-alert-{{ 'danger' if category == 'error' else 'success' }}" style="margin-bottom: 15px; padding: 10px; background: {{ '#f2dede' if category == 'error' else '#dff0d8' }}; color: {{ '#a94442' if category == 'error' else '#3c763d' }}; border: 1px solid {{ '#ebccd1' if category == 'error' else '#d6e9c6' }}; border-radius: 4px;">
+                  {{ message }}
+              </div>
+            {% endfor %}
+          {% endif %}
+        {% endwith %}
+        
+        {% block content %}{% endblock %}
+    </div>
+  </div>
+  
+  <div class="layui-footer">
+    <!-- Footer -->
+    &copy; 2025 {{ settings.app_name }}
+  </div>
+</div>
+<script src="{{ url_for('static', filename='layui/layui.js') }}"></script>
+<script>
+// Usage
+layui.use(['element', 'layer', 'util'], function(){
+  var element = layui.element;
+  var layer = layui.layer;
+  var util = layui.util;
+  var $ = layui.$;
+});
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

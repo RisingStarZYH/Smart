@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+
+{% block title %}用户管理 - {{ settings.app_name }}{% endblock %}
+
+{% block content %}
+<div class="layui-card">
+    <div class="layui-card-header">
+        用户列表
+        <a href="{{ url_for('admin.user_add') }}" class="layui-btn layui-btn-sm layui-btn-normal" style="float: right; margin-top: 5px;">添加用户</a>
+    </div>
+    <div class="layui-card-body">
+        <table class="layui-table">
+            <colgroup>
+                <col width="80">
+                <col width="200">
+                <col width="150">
+                <col width="200">
+                <col>
+            </colgroup>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>用户名</th>
+                    <th>角色</th>
+                    <th>创建时间</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for user in users %}
+                <tr>
+                    <td>{{ user.id }}</td>
+                    <td>{{ user.username }}</td>
+                    <td>
+                        {% if user.role == 'admin' %}
+                        <span class="layui-badge layui-bg-orange">管理员</span>
+                        {% else %}
+                        <span class="layui-badge layui-bg-green">普通用户</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ user.created_at }}</td>
+                    <td>
+                        <a href="{{ url_for('admin.user_edit', user_id=user.id) }}" class="layui-btn layui-btn-xs">编辑</a>
+                        {% if user.username != 'admin' and user.id != session.get('user_id') %}
+                        <a href="{{ url_for('admin.user_delete', user_id=user.id) }}" class="layui-btn layui-btn-danger layui-btn-xs" onclick="return confirm('确定要删除吗？')">删除</a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

@@ -7,3 +7,6 @@ qrcode
 pillow
 openai
 gunicorn
+flask-sqlalchemy
+beautifulsoup4
+lxml

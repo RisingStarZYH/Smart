@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+
+{% block title %}{{ '编辑用户' if action == 'edit' else '添加用户' }} - {{ settings.app_name }}{% endblock %}
+
+{% block content %}
+<div class="layui-card">
+    <div class="layui-card-header">{{ '编辑用户' if action == 'edit' else '添加用户' }}</div>
+    <div class="layui-card-body">
+        <form class="layui-form" method="post">
+            {% if action == 'add' %}
+            <div class="layui-form-item">
+                <label class="layui-form-label">用户名</label>
+                <div class="layui-input-block">
+                    <input type="text" name="username" required lay-verify="required" placeholder="请输入用户名" autocomplete="off" class="layui-input">
+                </div>
+            </div>
+            {% else %}
+            <div class="layui-form-item">
+                <label class="layui-form-label">用户名</label>
+                <div class="layui-input-block">
+                    <input type="text" value="{{ user.username }}" disabled class="layui-input layui-disabled">
+                </div>
+            </div>
+            {% endif %}
+            
+            <div class="layui-form-item">
+                <label class="layui-form-label">密码</label>
+                <div class="layui-input-block">
+                    <input type="password" name="password" {% if action == 'add' %}required lay-verify="required"{% endif %} placeholder="{{ '如果不修改请留空' if action == 'edit' else '请输入密码' }}" autocomplete="off" class="layui-input">
+                </div>
+            </div>
+            
+            <div class="layui-form-item">
+                <label class="layui-form-label">角色</label>
+                <div class="layui-input-block">
+                    <select name="role" lay-verify="required">
+                        <option value="user" {% if user and user.role == 'user' %}selected{% endif %}>普通用户</option>
+                        <option value="admin" {% if user and user.role == 'admin' %}selected{% endif %}>管理员</option>
+                    </select>
+                </div>
+            </div>
+            
+            <div class="layui-form-item">
+                <div class="layui-input-block">
+                    <button class="layui-btn" lay-submit lay-filter="formDemo">保存</button>
+                    <a href="{{ url_for('admin.user_list') }}" class="layui-btn layui-btn-primary">取消</a>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

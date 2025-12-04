@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block title %}系统设置 - {{ settings.app_name }}{% endblock %}
+
+{% block content %}
+<div class="layui-card">
+    <div class="layui-card-header">系统设置</div>
+    <div class="layui-card-body">
+        <form class="layui-form" method="post">
+            <div class="layui-form-item">
+                <label class="layui-form-label">应用名称</label>
+                <div class="layui-input-block">
+                    <input type="text" name="app_name" value="{{ settings.app_name }}" required lay-verify="required" placeholder="请输入应用名称" autocomplete="off" class="layui-input">
+                </div>
+            </div>
+            
+            <div class="layui-form-item">
+                <label class="layui-form-label">应用Logo</label>
+                <div class="layui-input-block">
+                     <input type="text" name="app_logo" value="{{ settings.app_logo }}" disabled class="layui-input layui-disabled">
+                     <div class="layui-form-mid layui-word-aux">Logo上传功能暂未开启，当前使用默认路径</div>
+                </div>
+            </div>
+            
+            <div class="layui-form-item">
+                <div class="layui-input-block">
+                    <button class="layui-btn" lay-submit lay-filter="formDemo">保存设置</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

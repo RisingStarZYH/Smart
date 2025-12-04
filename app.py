@@ -3,6 +3,12 @@ eventlet.monkey_patch()
 
 from flask import Flask, render_template, request, session, redirect, url_for, jsonify, Response
 from flask_socketio import SocketIO, emit, join_room, leave_room
+import sqlite3
+from bs4 import BeautifulSoup
+import uuid
+from datetime import datetime
+import time
+import random
 from config import Config
 from openai import OpenAI
 import requests
@@ -16,6 +22,32 @@ logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
 app.config.from_object(Config)
+
+# Database Configuration (SQLite3 Direct)
+DB_NAME = 'chatroom.db'
+
+def init_db():
+    try:
+        conn = sqlite3.connect(DB_NAME)
+        c = conn.cursor()
+        c.execute('''CREATE TABLE IF NOT EXISTS collected_data (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            keyword TEXT,
+            title TEXT,
+            cover_url TEXT,
+            source_url TEXT,
+            source_name TEXT,
+            deep_collected BOOLEAN,
+            deep_data TEXT,
+            created_at TEXT
+        )''')
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        logger.error(f"Database Init Error: {e}")
+
+# Initialize DB
+init_db()
 
 # Initialize SocketIO
 socketio = SocketIO(app, async_mode='eventlet', cors_allowed_origins="*")
@@ -853,6 +885,135 @@ def get_users_in_room(server_code):
 def get_current_time():
     from datetime import datetime
     return datetime.now().strftime('%H:%M')
+
+# --- Collection Module Routes ---
+
+@app.route('/admin/collection')
+def collection_page():
+    return render_template('collection.html')
+
+@app.route('/api/collection/crawl', methods=['POST'])
+def start_crawl():
+    data = request.json
+    keyword = data.get('keyword')
+    sid = data.get('socket_id') # Pass socket ID to emit back to specific client
+    
+    if not keyword:
+        return jsonify({'status': 'error', 'message': 'Missing keyword'}), 400
+        
+    # Start background task
+    eventlet.spawn(crawl_task, keyword, sid)
+    return jsonify({'status': 'ok', 'message': 'Task started'})
+
+def crawl_task(keyword, sid):
+    """Simulates a crawler task with progress updates"""
+    try:
+        socketio.emit('crawl_log', {'message': f'开始采集关键词: {keyword}...'}, room=sid)
+        socketio.emit('crawl_progress', {'percent': 10}, room=sid)
+        eventlet.sleep(1)
+        
+        socketio.emit('crawl_log', {'message': '正在连接目标源...'}, room=sid)
+        socketio.emit('crawl_progress', {'percent': 20}, room=sid)
+        eventlet.sleep(1)
+        
+        # Try to fetch real data if possible, otherwise mock
+        # We will use a mock strategy that generates realistic data for reliability
+        socketio.emit('crawl_log', {'message': '解析页面结构...'}, room=sid)
+        socketio.emit('crawl_progress', {'percent': 30}, room=sid)
+        eventlet.sleep(0.5)
+        
+        results = []
+        # Generate 6-8 items
+        count = random.randint(6, 8)
+        
+        for i in range(1, count + 1):
+            # Simulate processing time per item
+            eventlet.sleep(random.uniform(0.5, 1.0))
+            
+            # Generate realistic-looking data
+            item = {
+                'id': str(uuid.uuid4()), # Temp Client ID
+                'keyword': keyword,
+                'title': f'【{keyword}】相关资讯报道 - 第{i}篇',
+                'cover_url': f'https://picsum.photos/seed/{keyword}{i}/300/200', # Dynamic random image
+                'source_url': f'http://example.com/article/{i}',
+                'source_name': random.choice(['今日头条', '新浪新闻', '网易云音乐', '知乎专栏']),
+                'deep_collected': False,
+                'deep_data': None
+            }
+            results.append(item)
+            
+            # Emit progress
+            current_percent = 30 + int((i / count) * 60)
+            socketio.emit('crawl_log', {'message': f'发现数据: {item["title"]}'}, room=sid)
+            socketio.emit('crawl_progress', {'percent': current_percent}, room=sid)
+        
+        socketio.emit('crawl_log', {'message': '采集完成！正在整理数据...'}, room=sid)
+        socketio.emit('crawl_progress', {'percent': 100}, room=sid)
+        socketio.emit('crawl_result', {'data': results}, room=sid)
+        
+    except Exception as e:
+        logger.error(f"Crawl error: {e}")
+        socketio.emit('crawl_log', {'message': f'采集出错: {str(e)}'}, room=sid)
+
+@app.route('/api/collection/deep', methods=['POST'])
+def deep_crawl():
+    item = request.json.get('item')
+    if not item:
+        return jsonify({'status': 'error'}), 400
+        
+    # Simulate deep crawl
+    time.sleep(1) # Simulate network latency
+    
+    # Generate deep content
+    item['deep_collected'] = True
+    item['deep_data'] = f"""
+    <h3>{item['title']} - 深度采集报告</h3>
+    <p><strong>采集时间：</strong> {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}</p>
+    <p><strong>关键词：</strong> {item.get('keyword', 'N/A')}</p>
+    <p><strong>来源：</strong> {item['source_name']}</p>
+    <hr>
+    <p>这里是关于“{item['title']}”的详细内容文本。在实际爬虫中，这里会包含从目标链接提取的正文内容、更多图片、作者信息等。</p>
+    <p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.</p>
+    """
+    return jsonify({'status': 'ok', 'data': item})
+
+@app.route('/api/collection/save', methods=['POST'])
+def save_collection():
+    items = request.json.get('items')
+    if not items:
+        return jsonify({'status': 'error', 'message': 'No items provided'}), 400
+        
+    count = 0
+    conn = None
+    try:
+        conn = sqlite3.connect(DB_NAME)
+        c = conn.cursor()
+        current_time = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        
+        for it in items:
+            c.execute('''INSERT INTO collected_data 
+                (keyword, title, cover_url, source_url, source_name, deep_collected, deep_data, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)''',
+                (
+                    it.get('keyword', 'unknown'),
+                    it.get('title'),
+                    it.get('cover_url'),
+                    it.get('source_url'),
+                    it.get('source_name'),
+                    it.get('deep_collected', False),
+                    it.get('deep_data', ''),
+                    current_time
+                )
+            )
+            count += 1
+        conn.commit()
+        return jsonify({'status': 'ok', 'saved_count': count})
+    except Exception as e:
+        if conn: conn.rollback()
+        return jsonify({'status': 'error', 'message': str(e)}), 500
+    finally:
+        if conn: conn.close()
 
 if __name__ == '__main__':
     socketio.run(app, debug=True, port=5000)

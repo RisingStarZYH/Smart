@@ -1,0 +1,253 @@
+{% extends "base.html" %}
+
+{% block title %}数据采集管理 - {{ settings.app_name }}{% endblock %}
+
+{% block content %}
+<div class="layui-card">
+    <div class="layui-card-header">采集控制台</div>
+    <div class="layui-card-body">
+        <div class="layui-form">
+            <div class="layui-form-item">
+                <label class="layui-form-label">关键词</label>
+                <div class="layui-input-inline" style="width: 300px;">
+                    <input type="text" id="keywordInput" class="layui-input" placeholder="请输入需求（如：最新科技新闻...）">
+                </div>
+                <button class="layui-btn" id="startBtn">开始采集</button>
+            </div>
+        </div>
+        
+        <div class="layui-form-item">
+            <label class="layui-form-label">进度</label>
+            <div class="layui-input-block">
+                <div class="layui-progress layui-progress-big" lay-showpercent="true" lay-filter="crawlProgress">
+                    <div class="layui-progress-bar layui-bg-blue" lay-percent="0%"></div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="layui-form-item">
+            <label class="layui-form-label">日志</label>
+            <div class="layui-input-block">
+                <div id="logConsole" style="height: 150px; overflow-y: auto; border: 1px solid #e6e6e6; padding: 10px; background: #fcfcfc; font-family: monospace;">
+                    等待操作...
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="resultArea" style="display:none;">
+    <div class="layui-card">
+        <div class="layui-card-header">
+            采集结果橱窗
+            <div style="float: right;">
+                <button class="layui-btn layui-btn-sm layui-btn-primary" onclick="selectAll()">全选/反选</button>
+                <button class="layui-btn layui-btn-sm layui-btn-normal" onclick="saveSelected()">批量入库</button>
+            </div>
+        </div>
+        <div class="layui-card-body">
+            <div class="layui-row layui-col-space15" id="resultsGrid">
+                <!-- Cards injected here -->
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Deep Data Template for Layer -->
+<div id="deepDataTemplate" style="display: none; padding: 20px;"></div>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.bootcdn.net/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+<script>
+layui.use(['element', 'layer', 'form', 'jquery'], function(){
+  var element = layui.element;
+  var layer = layui.layer;
+  var $ = layui.$;
+  
+  // Force polling if websocket fails, and enable auto-reconnection
+  const socket = io({
+      transports: ['polling', 'websocket'],
+      reconnection: true,
+      reconnectionAttempts: 10,
+      timeout: 10000
+  });
+  
+  let collectedItems = [];
+
+  socket.on('connect', () => {
+      console.log('Connected to server, ID:', socket.id);
+      $('#logConsole').append(`<div>[System] Connected to server. ID: ${socket.id}</div>`);
+      // Auto-hide the error message if it was shown (optional logic could go here)
+  });
+  
+  socket.on('connect_error', (err) => {
+      console.error('Connection Error:', err);
+      $('#logConsole').append(`<div>[System] Connection Error: ${err.message}</div>`);
+  });
+
+  socket.on('disconnect', (reason) => {
+      console.log('Disconnected:', reason);
+      $('#logConsole').append(`<div>[System] Disconnected: ${reason}</div>`);
+  });
+
+  socket.on('crawl_log', (data) => {
+      const consoleDiv = $('#logConsole');
+      consoleDiv.append(`<div>[${new Date().toLocaleTimeString()}] ${data.message}</div>`);
+      consoleDiv.scrollTop(consoleDiv[0].scrollHeight);
+  });
+
+  socket.on('crawl_progress', (data) => {
+      element.progress('crawlProgress', data.percent + '%');
+  });
+
+  socket.on('crawl_result', (data) => {
+      collectedItems = data.data;
+      renderResults();
+      $('#resultArea').show();
+      $('#startBtn').removeClass('layui-btn-disabled').prop('disabled', false).text('重新采集');
+  });
+
+  $('#startBtn').click(() => {
+      const keyword = $('#keywordInput').val();
+      if(!keyword) {
+          layer.msg('请输入关键词');
+          return;
+      }
+
+      if (!socket.connected) {
+          layer.msg('服务器未连接，请刷新页面重试');
+          return;
+      }
+      
+      // Reset UI
+      $('#logConsole').html('');
+      element.progress('crawlProgress', '0%');
+      $('#resultsGrid').empty();
+      $('#resultArea').hide();
+      $('#startBtn').addClass('layui-btn-disabled').prop('disabled', true).text('采集中...');
+      
+      // Start
+      fetch('/api/collection/crawl', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+              keyword: keyword,
+              socket_id: socket.id
+          })
+      });
+  });
+
+  window.renderResults = function() {
+      const container = $('#resultsGrid');
+      container.empty();
+      
+      collectedItems.forEach((item, index) => {
+          const card = `
+              <div class="layui-col-md4">
+                  <div class="layui-card" style="border: 1px solid #eee;">
+                      <div style="position: relative; height: 180px; overflow: hidden;">
+                          <img src="${item.cover_url || 'https://via.placeholder.com/300x200?text=No+Image'}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.src='https://via.placeholder.com/300x200?text=Error'">
+                          <span class="layui-badge layui-bg-black" style="position: absolute; top: 10px; left: 10px;">${item.source_name || '未知'}</span>
+                          <span class="layui-badge layui-bg-orange" style="position: absolute; top: 10px; right: 10px;">${item.publish_time || ''}</span>
+                      </div>
+                      <div class="layui-card-body">
+                          <h3 style="margin-bottom: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: bold;" title="${item.title}"><a href="${item.source_url}" target="_blank" style="color: #333;">${item.title}</a></h3>
+                          <p style="color: #666; font-size: 12px; height: 36px; overflow: hidden; margin-bottom: 10px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;" title="${item.summary}">${item.summary || '暂无摘要'}</p>
+                          <div class="layui-form-item" style="margin-bottom: 5px;">
+                              <input type="checkbox" class="item-select" data-index="${index}" style="display: inline-block;"> 选择入库
+                          </div>
+                          <div style="display: flex; justify-content: space-between; align-items: center;">
+                              <button class="layui-btn layui-btn-xs ${item.deep_collected ? 'layui-btn-warm' : 'layui-btn-normal'}" 
+                                      onclick="deepCollect(${index})" id="btn-deep-${index}">
+                                  ${item.deep_collected ? '查看详情' : '深度采集'}
+                              </button>
+                              <a href="${item.source_url}" target="_blank" class="layui-font-blue" style="font-size: 12px;">原链接</a>
+                          </div>
+                          <div style="margin-top: 5px; text-align: center;">
+                               ${item.deep_collected ? '<span class="layui-badge layui-bg-green">已深度采集</span>' : '<span class="layui-badge layui-bg-gray">未深度采集</span>'}
+                          </div>
+                      </div>
+                  </div>
+              </div>
+          `;
+          container.append(card);
+      });
+  }
+
+  window.deepCollect = function(index) {
+      const item = collectedItems[index];
+      if (item.deep_collected) {
+          // Show Layer
+          layer.open({
+              type: 1,
+              title: '深度采集详情',
+              area: ['800px', '600px'],
+              content: '<div style="padding: 20px;">' + item.deep_data + '</div>'
+          });
+          return;
+      }
+      
+      const btn = $(`#btn-deep-${index}`);
+      btn.addClass('layui-btn-disabled').prop('disabled', true).text('抓取中...');
+      
+      fetch('/api/collection/deep', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({item: item})
+      })
+      .then(res => res.json())
+      .then(res => {
+          if(res.status === 'ok') {
+              collectedItems[index] = res.data;
+              renderResults(); // Re-render to update UI
+              layer.msg('深度采集完成');
+          } else {
+              layer.msg('采集失败');
+              btn.removeClass('layui-btn-disabled').prop('disabled', false).text('深度采集');
+          }
+      })
+      .catch(err => {
+          console.error(err);
+          layer.msg('请求错误');
+          btn.removeClass('layui-btn-disabled').prop('disabled', false).text('深度采集');
+      });
+  }
+  
+  window.selectAll = function() {
+      const checkboxes = $('.item-select');
+      const allChecked = checkboxes.length === checkboxes.filter(':checked').length;
+      checkboxes.prop('checked', !allChecked);
+  }
+  
+  window.saveSelected = function() {
+      const selectedIndices = [];
+      $('.item-select:checked').each(function() {
+          selectedIndices.push($(this).data('index'));
+      });
+      
+      if(selectedIndices.length === 0) {
+          layer.msg('请至少选择一项');
+          return;
+      }
+      
+      const itemsToSave = selectedIndices.map(i => collectedItems[i]);
+      
+      fetch('/api/collection/save', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({items: itemsToSave})
+      })
+      .then(res => res.json())
+      .then(res => {
+          if(res.status === 'ok') {
+              layer.alert(`成功入库 ${res.saved_count} 条数据`);
+          } else {
+              layer.alert('入库失败: ' + res.message);
+          }
+      });
+  }
+});
+</script>
+{% endblock %}
