@@ -27,12 +27,16 @@ def create_app():
     from app.views.auth import auth_bp
     from app.views.admin import admin_bp
     from app.views.dashboard import dashboard_bp
+    from app.views.monitoring import monitoring_bp
+    from app.views.ai_engine import ai_engine_bp
     
     app.register_blueprint(main_bp)
     app.register_blueprint(collection_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(admin_bp)
     app.register_blueprint(dashboard_bp)
+    app.register_blueprint(monitoring_bp)
+    app.register_blueprint(ai_engine_bp)
 
     # Import socket events to ensure they are registered
     from app.views import events

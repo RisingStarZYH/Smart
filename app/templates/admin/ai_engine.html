@@ -1,0 +1,266 @@
+{% extends "base.html" %}
+
+{% block title %}AI引擎管理 - {{ settings.app_name }}{% endblock %}
+
+{% block content %}
+<div class="layui-card">
+    <div class="layui-card-header">
+        AI模型引擎列表
+        <button class="layui-btn layui-btn-sm layui-btn-normal" style="float: right; margin-top: 5px;" onclick="openEngineForm()">接入新模型</button>
+    </div>
+    <div class="layui-card-body" style="background-color: #f2f2f2; padding: 20px;">
+        <div class="layui-row layui-col-space15" id="engineList">
+            <!-- Cards injected here -->
+        </div>
+    </div>
+</div>
+
+<!-- Engine Form Template -->
+<div id="engineFormTemplate" style="display:none;">
+    <div style="padding: 20px;">
+        <form class="layui-form" lay-filter="engineForm">
+            <input type="hidden" name="id">
+            <div class="layui-form-item">
+                <label class="layui-form-label">服务商</label>
+                <div class="layui-input-block">
+                    <input type="text" name="provider" required lay-verify="required" placeholder="如：OpenAI, DeepSeek, Moonshot" class="layui-input">
+                </div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">API地址</label>
+                <div class="layui-input-block">
+                    <input type="text" name="api_base" required lay-verify="required" placeholder="https://api.openai.com/v1" class="layui-input">
+                </div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">API Key</label>
+                <div class="layui-input-block">
+                    <input type="password" name="api_key" required lay-verify="required" placeholder="sk-..." class="layui-input">
+                </div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">模型名称</label>
+                <div class="layui-input-block">
+                    <input type="text" name="model_name" required lay-verify="required" placeholder="gpt-3.5-turbo, deepseek-chat" class="layui-input">
+                </div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">状态</label>
+                <div class="layui-input-block">
+                    <input type="checkbox" name="is_active" lay-skin="switch" lay-text="启用|禁用" value="1" checked>
+                </div>
+            </div>
+            <div class="layui-form-item">
+                <div class="layui-input-block">
+                    <button class="layui-btn" lay-submit lay-filter="saveEngine">保存</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Chat Test Modal Template -->
+<div id="chatTestTemplate" style="display:none;">
+    <div style="display: flex; flex-direction: column; height: 100%;">
+        <div id="chatHistory" style="flex: 1; overflow-y: auto; padding: 15px; background: #f9f9f9; border-bottom: 1px solid #eee;">
+            <div style="text-align: center; color: #999; margin-top: 20px;">开始与模型对话...</div>
+        </div>
+        <div style="padding: 10px; background: #fff;">
+            <div class="layui-form-item" style="margin-bottom: 0;">
+                <div class="layui-input-inline" style="width: calc(100% - 80px);">
+                    <input type="text" id="chatInput" placeholder="输入消息..." class="layui-input" autocomplete="off">
+                </div>
+                <button class="layui-btn layui-btn-normal" id="sendChatBtn">发送</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+layui.use(['layer', 'form', 'jquery'], function(){
+    var layer = layui.layer;
+    var form = layui.form;
+    var $ = layui.$;
+    
+    let allEngines = [];
+    
+    window.loadEngines = function() {
+        fetch('/api/ai/engines')
+        .then(res => res.json())
+        .then(res => {
+            allEngines = res.data;
+            const container = $('#engineList');
+            container.empty();
+            allEngines.forEach(item => {
+                const activeClass = item.is_active ? 'layui-bg-blue' : 'layui-bg-gray';
+                const card = `
+                    <div class="layui-col-md4">
+                        <div class="layui-card">
+                            <div class="layui-card-header">
+                                ${item.provider}
+                                <span class="layui-badge ${activeClass} layui-layout-right" style="margin-top: 10px;">${item.model_name}</span>
+                            </div>
+                            <div class="layui-card-body">
+                                <p><strong>API Base:</strong> <span style="color: #666;">${item.api_base}</span></p>
+                                <p><strong>Status:</strong> ${item.is_active ? 'Active' : 'Inactive'}</p>
+                                <hr>
+                                <div style="text-align: right;">
+                                    <button class="layui-btn layui-btn-xs layui-btn-warm" onclick="testChat(${item.id})">对话测试</button>
+                                    <button class="layui-btn layui-btn-xs" onclick="editEngine(${item.id})">编辑</button>
+                                    <button class="layui-btn layui-btn-xs layui-btn-danger" onclick="deleteEngine(${item.id})">删除</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                container.append(card);
+            });
+        });
+    }
+    
+    loadEngines();
+    
+    window.openEngineForm = function(id=null) {
+        const item = id ? allEngines.find(r => r.id === id) : {is_active: 1};
+        layer.open({
+            type: 1,
+            title: id ? '编辑AI引擎' : '接入AI引擎',
+            area: ['600px', '500px'],
+            content: $('#engineFormTemplate').html(),
+            success: function(layero, index) {
+                form.render();
+                
+                if(id) {
+                    layero.find('[name="id"]').val(item.id);
+                    layero.find('[name="provider"]').val(item.provider);
+                    layero.find('[name="api_base"]').val(item.api_base);
+                    layero.find('[name="api_key"]').val(item.api_key);
+                    layero.find('[name="model_name"]').val(item.model_name);
+                    layero.find('[name="is_active"]').prop('checked', item.is_active == 1);
+                }
+                form.render('checkbox');
+                
+                form.on('submit(saveEngine)', function(data){
+                    const url = id ? `/api/ai/engines/${id}` : '/api/ai/engines';
+                    const method = id ? 'PUT' : 'POST';
+                    
+                    data.field.is_active = data.field.is_active ? 1 : 0;
+                    
+                    fetch(url, {
+                        method: method,
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify(data.field)
+                    })
+                    .then(res => res.json())
+                    .then(res => {
+                        if(res.status === 'ok') {
+                            layer.close(index);
+                            layer.msg('保存成功');
+                            loadEngines();
+                        } else {
+                            layer.msg('Error: ' + res.message);
+                        }
+                    });
+                    return false;
+                });
+            }
+        });
+    }
+    
+    window.editEngine = function(id) {
+        openEngineForm(id);
+    }
+    
+    window.deleteEngine = function(id) {
+        layer.confirm('确定删除?', function(index){
+            fetch(`/api/ai/engines/${id}`, {method: 'DELETE'})
+            .then(res => res.json())
+            .then(res => {
+                if(res.status === 'ok') {
+                    layer.msg('已删除');
+                    loadEngines();
+                } else {
+                    layer.msg('Error: ' + res.message);
+                }
+            });
+            layer.close(index);
+        });
+    }
+    
+    // Chat Test Logic
+    window.testChat = function(id) {
+        const engine = allEngines.find(r => r.id === id);
+        layer.open({
+            type: 1,
+            title: `对话测试 - ${engine.model_name}`,
+            area: ['600px', '500px'],
+            content: $('#chatTestTemplate').html(),
+            success: function(layero, index) {
+                const historyDiv = layero.find('#chatHistory');
+                const input = layero.find('#chatInput');
+                const sendBtn = layero.find('#sendChatBtn');
+                
+                function appendMsg(role, text) {
+                    const align = role === 'user' ? 'right' : 'left';
+                    const bg = role === 'user' ? '#009688' : '#fff';
+                    const color = role === 'user' ? '#fff' : '#333';
+                    const html = `
+                        <div style="text-align: ${align}; margin-bottom: 10px;">
+                            <div style="display: inline-block; padding: 8px 12px; background: ${bg}; color: ${color}; border-radius: 5px; max-width: 80%; text-align: left; box-shadow: 0 1px 2px rgba(0,0,0,0.1);">
+                                ${text}
+                            </div>
+                        </div>
+                    `;
+                    historyDiv.append(html);
+                    historyDiv.scrollTop(historyDiv[0].scrollHeight);
+                }
+                
+                function sendMessage() {
+                    const msg = input.val();
+                    if(!msg) return;
+                    
+                    appendMsg('user', msg);
+                    input.val('');
+                    input.prop('disabled', true);
+                    sendBtn.addClass('layui-btn-disabled');
+                    
+                    // Send to backend
+                    fetch('/api/ai/chat/test', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({
+                            engine_id: id,
+                            message: msg
+                        })
+                    })
+                    .then(res => res.json())
+                    .then(res => {
+                        if(res.status === 'ok') {
+                            appendMsg('ai', res.reply);
+                        } else {
+                            appendMsg('ai', 'Error: ' + res.message);
+                        }
+                    })
+                    .catch(err => {
+                        appendMsg('ai', 'Network Error');
+                    })
+                    .finally(() => {
+                        input.prop('disabled', false);
+                        sendBtn.removeClass('layui-btn-disabled');
+                        input.focus();
+                    });
+                }
+                
+                sendBtn.click(sendMessage);
+                input.keypress(function(e){
+                    if(e.which == 13) sendMessage();
+                });
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

@@ -2,6 +2,8 @@ import requests
 from bs4 import BeautifulSoup
 import time
 import random
+from lxml import html
+import json
 
 def crawl_baidu_news(keyword):
     """
@@ -58,7 +60,7 @@ def crawl_baidu_news(keyword):
             if not a_tag:
                 continue
             
-            # Get title text (removing hidden labels if any, though get_text usually handles it well)
+            # Get title text
             item['title'] = a_tag.get_text(strip=True)
             item['url'] = a_tag.get('href')
             
@@ -98,49 +100,156 @@ def crawl_baidu_news(keyword):
             if source_span:
                 item['source'] = source_span.get_text(strip=True)
             else:
-                 # Fallback
-                 source_span = content_div.find('span', class_='c-color-gray')
-                 if source_span and 'c-gap-right' not in source_span.get('class', []): # Avoid time span which also has c-color-gray sometimes
+                # Fallback
+                source_span = content_div.find('span', class_='c-gray')
+                if source_span:
                      item['source'] = source_span.get_text(strip=True)
-                 else:
-                     # Check for source-link class
-                     source_link = content_div.find('a', class_=lambda x: x and 'source-link' in x)
-                     if source_link:
-                         item['source'] = source_link.get_text(strip=True)
-                     else:
-                         item['source'] = '未知来源'
-
-            # Clean up source if it contains extra spaces or newlines
-            if item.get('source'):
-                item['source'] = item['source'].strip()
-
-            # 5. Time (Optional)
-            time_span = content_div.find('span', attrs={'aria-label': lambda x: x and x.startswith('发布于')})
-            if time_span:
-                item['time'] = time_span.get_text(strip=True)
-            else:
-                # Fallback time finding (usually first gray span)
-                gray_spans = content_div.find_all('span', class_='c-color-gray2')
-                if gray_spans:
-                    item['time'] = gray_spans[0].get_text(strip=True)
+                else:
+                     item['source'] = '百度新闻'
+            
+            # 5. Time
+            # Often next to source
+            # (Skipping precise time parsing for now, can be enhanced)
+            item['time'] = time.strftime('%Y-%m-%d %H:%M:%S') # Default to now
             
             results.append(item)
             
         return results
-
+        
     except Exception as e:
-        print(f"Error crawling Baidu News: {e}")
+        print(f"Crawl error: {e}")
         return []
 
-if __name__ == "__main__":
-    # Test the function
-    print("Testing crawler with keyword '西昌'...")
-    data = crawl_baidu_news("西昌")
-    print(f"Found {len(data)} results.")
-    for i, item in enumerate(data):
-        print(f"[{i+1}] Title: {item.get('title')}")
-        print(f"    Source: {item.get('source')}")
-        print(f"    Time: {item.get('time')}")
-        print(f"    Summary: {item.get('summary')[:50]}...")
-        print(f"    Cover: {item.get('cover')}")
-        print("-" * 40)
+def crawl_xinhua_news(keyword):
+    """
+    Crawl Xinhua News (Hybrid Strategy: App API -> Baidu Site Search)
+    """
+    print(f"DEBUG: Executing NEW crawl_xinhua_news for {keyword}") # Debug marker
+    results = []
+    
+    # Strategy 1: Try XSWX App API (Stable 200 OK, but specific content)
+    xswx_url = "https://xszg-pc.app.xinhuanet.com/api/home/original"
+    xswx_data = {
+        "query": keyword,
+        "from": 0,
+        "size": 10,
+        "field": "theme" # Or 'title'
+    }
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Referer": "http://so.news.cn/",
+        "Origin": "http://so.news.cn",
+        "Content-Type": "application/json"
+    }
+    
+    try:
+        # Try App API (verify=False to avoid Eventlet SSL issues)
+        import urllib3
+        urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+        
+        resp = requests.post(xswx_url, json=xswx_data, headers=headers, timeout=10, verify=False)
+        if resp.status_code == 200:
+            data = resp.json()
+            if data.get('code') == 200 and data.get('data'):
+                rows = data['data'].get('rows', [])
+                for item in rows:
+                    # Construct URL from docid if url is missing
+                    url = item.get('url')
+                    if not url and item.get('docid'):
+                        doc_type = item.get('type', 'original_cn')
+                        url = f"https://xszg-pc.app.xinhuanet.com/work/origin/{item.get('docid')}?type={doc_type}"
+                    
+                    res = {
+                        'title': item.get('title', '').replace('<font color=red>', '').replace('</font>', ''),
+                        'url': url,
+                        'summary': item.get('abs', '') or item.get('des', ''),
+                        'source': item.get('journalName', '新华网'), 
+                        'cover': item.get('img', '') or item.get('pic', '') or 'https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&w=300&q=80', 
+                        'time': item.get('publish_Date', time.strftime('%Y-%m-%d %H:%M:%S'))
+                    }
+                    results.append(res)
+    except Exception as e:
+        print(f"Xinhua App API error: {e}")
+
+    # Strategy 2: Fallback to Baidu Site Search if few results
+    if len(results) < 10:
+        print("Xinhua App API returned few results, falling back to Baidu Site Search...")
+        try:
+            baidu_results = crawl_baidu_news(f"site:news.cn {keyword}")
+            # Filter to ensure they are actually from news.cn (Baidu mostly respects site:, but just in case)
+            # And avoid duplicates if any
+            existing_urls = set(r['url'] for r in results)
+            for b_item in baidu_results:
+                if b_item['url'] not in existing_urls:
+                    # Clean up title if it contains " - 新华网" suffix
+                    b_item['title'] = b_item['title'].split(' - 新华网')[0]
+                    b_item['source'] = '新华网' # Enforce source name
+                    results.append(b_item)
+        except Exception as e:
+            print(f"Xinhua Baidu Fallback error: {e}")
+            
+    return results
+
+def deep_crawl_article(url, rule_dict):
+    """
+    Deep crawl an article using XPath rules provided in rule_dict.
+    rule_dict should contain: 'headers' (dict or json str), 'title_xpath', 'content_xpath'
+    """
+    headers = rule_dict.get('headers', {})
+    if isinstance(headers, str) and headers.strip():
+        try:
+            headers = json.loads(headers)
+        except:
+            headers = {"User-Agent": "Mozilla/5.0"}
+    elif not headers:
+         headers = {"User-Agent": "Mozilla/5.0"}
+
+    try:
+        # Handle common encoding issues
+        resp = requests.get(url, headers=headers, timeout=15)
+        resp.encoding = resp.apparent_encoding
+        
+        if resp.status_code != 200:
+            return None
+            
+        tree = html.fromstring(resp.content)
+        
+        title = ''
+        content = ''
+        
+        # Extract Title
+        if rule_dict.get('title_xpath'):
+            try:
+                titles = tree.xpath(rule_dict['title_xpath'])
+                if titles:
+                    # Handle text content whether it's an element or string
+                    if hasattr(titles[0], 'text_content'):
+                        title = titles[0].text_content().strip()
+                    else:
+                        title = str(titles[0]).strip()
+            except Exception as e:
+                print(f"Title xpath error: {e}")
+
+        # Extract Content
+        if rule_dict.get('content_xpath'):
+            try:
+                contents = tree.xpath(rule_dict['content_xpath'])
+                content_parts = []
+                for node in contents:
+                    if hasattr(node, 'text_content'):
+                        content_parts.append(node.text_content().strip())
+                    else:
+                        content_parts.append(str(node).strip())
+                content = '\n\n'.join(filter(None, content_parts))
+            except Exception as e:
+                print(f"Content xpath error: {e}")
+        
+        # Fallback if title/content empty, maybe try some defaults or return partial
+        return {
+            'title': title,
+            'content': content
+        }
+        
+    except Exception as e:
+        print(f"Deep crawl network/parse error: {e}")
+        return None

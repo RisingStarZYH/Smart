@@ -8,11 +8,18 @@
     <div class="layui-card-body">
         <div class="layui-form">
             <div class="layui-form-item">
+                <label class="layui-form-label">来源</label>
+                <div class="layui-input-inline">
+                    <select id="sourceSelect">
+                        <option value="">加载中...</option>
+                    </select>
+                </div>
                 <label class="layui-form-label">关键词</label>
                 <div class="layui-input-inline" style="width: 300px;">
                     <input type="text" id="keywordInput" class="layui-input" placeholder="请输入需求（如：最新科技新闻...）">
                 </div>
                 <button class="layui-btn" id="startBtn">开始采集</button>
+                <button class="layui-btn layui-btn-primary" id="manageRulesBtn">规则库管理</button>
             </div>
         </div>
         
@@ -53,6 +60,78 @@
     </div>
 </div>
 
+<!-- Rule Manager Template -->
+<div id="ruleManagerTemplate" style="display:none;">
+    <div style="padding: 15px;">
+        <div class="layui-btn-container">
+            <button class="layui-btn layui-btn-sm" onclick="openRuleForm()">新增规则</button>
+        </div>
+        <table class="layui-table" id="ruleTable">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>站点名称</th>
+                    <th>域名</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+</div>
+
+<div id="ruleFormTemplate" style="display:none;">
+    <div style="padding: 20px;">
+        <form class="layui-form" lay-filter="ruleForm">
+            <input type="hidden" name="id">
+            <div class="layui-form-item">
+                <label class="layui-form-label">站点名称</label>
+                <div class="layui-input-block">
+                    <input type="text" name="site_name" required lay-verify="required" placeholder="如：新华网" class="layui-input">
+                </div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">域名</label>
+                <div class="layui-input-block">
+                    <input type="text" name="domain" required lay-verify="required" placeholder="如：xinhuanet.com" class="layui-input">
+                </div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">标题XPath</label>
+                <div class="layui-input-block">
+                    <input type="text" name="title_xpath" placeholder="//h1/text()" class="layui-input">
+                </div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">内容XPath</label>
+                <div class="layui-input-block">
+                    <input type="text" name="content_xpath" placeholder="//div[@id='content']//p" class="layui-input">
+                </div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">Headers</label>
+                <div class="layui-input-block">
+                    <textarea name="headers" placeholder='{"User-Agent": "..."}' class="layui-textarea" id="headersInput" style="height: 100px;"></textarea>
+                </div>
+            </div>
+            <!-- Header Converter -->
+            <div class="layui-form-item" style="border: 1px dashed #ccc; padding: 10px; background: #f9f9f9;">
+                <label class="layui-form-label" style="width: auto;">原始请求头转换</label>
+                <div class="layui-input-block" style="margin-left: 120px;">
+                    <textarea id="rawHeaders" placeholder="粘贴浏览器复制的Raw Headers..." class="layui-textarea" style="height: 80px;"></textarea>
+                    <button type="button" class="layui-btn layui-btn-xs layui-btn-normal" style="margin-top: 5px;" id="btnConvertHeaders">转换并填入</button>
+                </div>
+            </div>
+            
+            <div class="layui-form-item">
+                <div class="layui-input-block">
+                    <button class="layui-btn" lay-submit lay-filter="saveRule">保存</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
 <!-- Deep Data Template for Layer -->
 <div id="deepDataTemplate" style="display: none; padding: 20px;"></div>
 
@@ -64,6 +143,7 @@
 layui.use(['element', 'layer', 'form', 'jquery'], function(){
   var element = layui.element;
   var layer = layui.layer;
+  var form = layui.form;
   var $ = layui.$;
   
   // Force polling if websocket fails, and enable auto-reconnection
@@ -75,7 +155,30 @@ layui.use(['element', 'layer', 'form', 'jquery'], function(){
   });
   
   let collectedItems = [];
+  let allRules = [];
 
+  // Load Sources dynamically
+  fetch('/api/monitoring/sources')
+  .then(res => res.json())
+  .then(res => {
+      if(res.status === 'ok') {
+          const select = $('#sourceSelect');
+          select.empty();
+          res.data.forEach(item => {
+              if(item.status === 1) { // Only show active sources
+                  select.append(`<option value="${item.code}">${item.name}</option>`);
+              }
+          });
+          form.render('select');
+      }
+  })
+  .catch(err => {
+      console.error('Failed to load sources:', err);
+      $('#sourceSelect').html('<option value="baidu">百度新闻(Default)</option>');
+      form.render('select');
+  });
+
+  // Socket Events
   socket.on('connect', () => {
       console.log('Connected to server, ID:', socket.id);
       $('#logConsole').append(`<div>[System] Connected to server. ID: ${socket.id}</div>`);
@@ -111,6 +214,7 @@ layui.use(['element', 'layer', 'form', 'jquery'], function(){
 
   $('#startBtn').click(() => {
       const keyword = $('#keywordInput').val();
+      const source = $('#sourceSelect').val();
       if(!keyword) {
           layer.msg('请输入关键词');
           return;
@@ -134,10 +238,127 @@ layui.use(['element', 'layer', 'form', 'jquery'], function(){
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({
               keyword: keyword,
+              source: source,
               socket_id: socket.id
           })
       });
   });
+  
+  // --- Rule Management Logic ---
+  $('#manageRulesBtn').click(() => {
+      layer.open({
+          type: 1,
+          title: '采集规则库管理',
+          area: ['900px', '600px'],
+          content: $('#ruleManagerTemplate').html(),
+          success: function(layero, index) {
+              loadRules();
+          }
+      });
+  });
+
+  window.loadRules = function() {
+      fetch('/api/rules')
+      .then(res => res.json())
+      .then(res => {
+          allRules = res.data;
+          const table = $('.layui-layer-content #ruleTable tbody');
+          table.empty();
+          allRules.forEach(rule => {
+              table.append(`
+                  <tr>
+                      <td>${rule.id}</td>
+                      <td>${rule.site_name}</td>
+                      <td>${rule.domain}</td>
+                      <td>
+                          <button class="layui-btn layui-btn-xs" onclick="editRule(${rule.id})">编辑</button>
+                          <button class="layui-btn layui-btn-xs layui-btn-danger" onclick="deleteRule(${rule.id})">删除</button>
+                      </td>
+                  </tr>
+              `);
+          });
+      });
+  }
+
+  window.openRuleForm = function(id=null) {
+      const rule = id ? allRules.find(r => r.id === id) : {};
+      layer.open({
+          type: 1,
+          title: id ? '编辑规则' : '新增规则',
+          area: ['600px', '750px'],
+          content: $('#ruleFormTemplate').html(),
+          success: function(layero, index) {
+              form.render(); // Re-render form elements
+              
+              // Fill form
+              if(id) {
+                  layero.find('[name="id"]').val(rule.id);
+                  layero.find('[name="site_name"]').val(rule.site_name);
+                  layero.find('[name="domain"]').val(rule.domain);
+                  layero.find('[name="title_xpath"]').val(rule.title_xpath);
+                  layero.find('[name="content_xpath"]').val(rule.content_xpath);
+                  layero.find('[name="headers"]').val(rule.headers);
+              }
+              
+              // Bind Submit
+              form.on('submit(saveRule)', function(data){
+                  const url = id ? `/api/rules/${id}` : '/api/rules';
+                  const method = id ? 'PUT' : 'POST';
+                  
+                  fetch(url, {
+                      method: method,
+                      headers: {'Content-Type': 'application/json'},
+                      body: JSON.stringify(data.field)
+                  })
+                  .then(res => res.json())
+                  .then(res => {
+                      if(res.status === 'ok') {
+                          layer.close(index);
+                          layer.msg('保存成功');
+                          loadRules(); // Reload list
+                      } else {
+                          layer.msg('Error: ' + res.message);
+                      }
+                  });
+                  return false;
+              });
+              
+              // Bind Converter
+               layero.find('#btnConvertHeaders').click(function() {
+                   const raw = layero.find('#rawHeaders').val();
+                   if (!raw) return;
+                   const lines = raw.split('\n');
+                   const headers = {};
+                   lines.forEach(line => {
+                      const parts = line.split(': ');
+                      if (parts.length >= 2) {
+                          headers[parts[0].trim()] = parts.slice(1).join(': ').trim();
+                      }
+                   });
+                   layero.find('[name="headers"]').val(JSON.stringify(headers, null, 4));
+                   layer.msg('转换成功');
+               });
+          }
+      });
+  }
+
+  window.editRule = function(id) {
+      openRuleForm(id);
+  }
+
+  window.deleteRule = function(id) {
+      layer.confirm('确定删除?', function(index){
+          fetch(`/api/rules/${id}`, {method: 'DELETE'})
+          .then(res => res.json())
+          .then(res => {
+              if(res.status === 'ok') {
+                  layer.msg('已删除');
+                  loadRules();
+              }
+          });
+          layer.close(index);
+      });
+  }
 
   window.renderResults = function() {
       const container = $('#resultsGrid');
@@ -204,7 +425,7 @@ layui.use(['element', 'layer', 'form', 'jquery'], function(){
               renderResults(); // Re-render to update UI
               layer.msg('深度采集完成');
           } else {
-              layer.msg('采集失败');
+              layer.msg('采集失败: ' + (res.message || 'Unknown error'));
               btn.removeClass('layui-btn-disabled').prop('disabled', false).text('深度采集');
           }
       })

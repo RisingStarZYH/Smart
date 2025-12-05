@@ -6,7 +6,8 @@ import uuid
 from datetime import datetime
 import sqlite3
 import logging
-from app.utils.crawler import crawl_baidu_news
+from app.utils.crawler import crawl_baidu_news, crawl_xinhua_news, deep_crawl_article
+import json
 
 logger = logging.getLogger(__name__)
 collection_bp = Blueprint('collection', __name__)
@@ -16,35 +17,101 @@ DB_NAME = 'chatroom.db'
 def collection_page():
     return render_template('collection.html')
 
+# --- Rule Management APIs ---
+@collection_bp.route('/api/rules', methods=['GET'])
+def get_rules():
+    try:
+        conn = sqlite3.connect(DB_NAME)
+        conn.row_factory = sqlite3.Row
+        c = conn.cursor()
+        c.execute("SELECT * FROM collection_rules ORDER BY id DESC")
+        rules = [dict(row) for row in c.fetchall()]
+        conn.close()
+        return jsonify({'status': 'ok', 'data': rules})
+    except Exception as e:
+        return jsonify({'status': 'error', 'message': str(e)}), 500
+
+@collection_bp.route('/api/rules', methods=['POST'])
+def add_rule():
+    data = request.json
+    try:
+        conn = sqlite3.connect(DB_NAME)
+        c = conn.cursor()
+        c.execute("""INSERT INTO collection_rules 
+            (site_name, domain, title_xpath, content_xpath, headers) 
+            VALUES (?, ?, ?, ?, ?)""",
+            (data['site_name'], data['domain'], data.get('title_xpath'), data.get('content_xpath'), data.get('headers')))
+        conn.commit()
+        conn.close()
+        return jsonify({'status': 'ok'})
+    except Exception as e:
+        return jsonify({'status': 'error', 'message': str(e)}), 500
+
+@collection_bp.route('/api/rules/<int:rule_id>', methods=['PUT'])
+def update_rule(rule_id):
+    data = request.json
+    try:
+        conn = sqlite3.connect(DB_NAME)
+        c = conn.cursor()
+        c.execute("""UPDATE collection_rules 
+            SET site_name=?, domain=?, title_xpath=?, content_xpath=?, headers=?
+            WHERE id=?""",
+            (data['site_name'], data['domain'], data.get('title_xpath'), data.get('content_xpath'), data.get('headers'), rule_id))
+        conn.commit()
+        conn.close()
+        return jsonify({'status': 'ok'})
+    except Exception as e:
+        return jsonify({'status': 'error', 'message': str(e)}), 500
+
+@collection_bp.route('/api/rules/<int:rule_id>', methods=['DELETE'])
+def delete_rule(rule_id):
+    try:
+        conn = sqlite3.connect(DB_NAME)
+        c = conn.cursor()
+        c.execute("DELETE FROM collection_rules WHERE id=?", (rule_id,))
+        conn.commit()
+        conn.close()
+        return jsonify({'status': 'ok'})
+    except Exception as e:
+        return jsonify({'status': 'error', 'message': str(e)}), 500
+
 @collection_bp.route('/api/collection/crawl', methods=['POST'])
 def start_crawl():
     data = request.json
     keyword = data.get('keyword')
     sid = data.get('socket_id')
+    source = data.get('source', 'baidu')
     
-    logger.info(f"Received crawl request: keyword={keyword}, sid={sid}")
-    print(f"DEBUG: Received crawl request: keyword={keyword}, sid={sid}")
+    logger.info(f"Received crawl request: keyword={keyword}, sid={sid}, source={source}")
+    print(f"DEBUG: Received crawl request: keyword={keyword}, sid={sid}, source={source}")
     
     if not keyword:
         return jsonify({'status': 'error', 'message': 'Missing keyword'}), 400
         
-    eventlet.spawn(crawl_task, keyword, sid)
+    eventlet.spawn(crawl_task, keyword, sid, source)
     return jsonify({'status': 'ok', 'message': 'Task started'})
 
-def crawl_task(keyword, sid):
-    """Real crawler task using Baidu News"""
+def crawl_task(keyword, sid, source='baidu'):
+    """Real crawler task"""
     try:
-        print(f"DEBUG: Starting crawl task for {keyword} with sid {sid}")
-        socketio.emit('crawl_log', {'message': f'开始采集关键词: {keyword}...'}, room=sid)
+        print(f"DEBUG: Starting crawl task for {keyword} with sid {sid} source {source}")
+        socketio.emit('crawl_log', {'message': f'开始采集关键词: {keyword} (源: {source})...'}, room=sid)
         socketio.emit('crawl_progress', {'percent': 10}, room=sid)
         eventlet.sleep(0.5)
         
-        socketio.emit('crawl_log', {'message': '正在连接百度新闻接口...'}, room=sid)
+        socketio.emit('crawl_log', {'message': f'正在连接{source}接口...'}, room=sid)
         socketio.emit('crawl_progress', {'percent': 20}, room=sid)
         eventlet.sleep(0.5)
         
         # Call the actual crawler
-        raw_results = crawl_baidu_news(keyword)
+        raw_results = []
+        if source == 'xinhua':
+            raw_results = crawl_xinhua_news(keyword)
+        elif source == 'baidu':
+            raw_results = crawl_baidu_news(keyword)
+        else:
+            socketio.emit('crawl_log', {'message': f'警告: 未知的采集源 "{source}"，默认使用百度新闻...'}, room=sid)
+            raw_results = crawl_baidu_news(keyword)
         
         socketio.emit('crawl_log', {'message': f'页面解析完成，发现 {len(raw_results)} 条数据'}, room=sid)
         socketio.emit('crawl_progress', {'percent': 50}, room=sid)
@@ -91,19 +158,51 @@ def deep_crawl():
         return jsonify({'status': 'error'}), 400
         
     time_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-    # Simulate deep crawl
-    eventlet.sleep(1)
     
-    item['deep_collected'] = True
-    item['deep_data'] = f"""
-    <h3>{item['title']} - 深度采集报告</h3>
-    <p><strong>采集时间：</strong> {time_str}</p>
-    <p><strong>关键词：</strong> {item.get('keyword', 'N/A')}</p>
-    <p><strong>来源：</strong> {item['source_name']}</p>
-    <hr>
-    <p>这里是关于“{item['title']}”的详细内容文本。在实际爬虫中，这里会包含从目标链接提取的正文内容、更多图片、作者信息等。</p>
-    <p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.</p>
-    """
+    # 1. Find Rule
+    conn = sqlite3.connect(DB_NAME)
+    conn.row_factory = sqlite3.Row
+    c = conn.cursor()
+    c.execute("SELECT * FROM collection_rules WHERE site_name = ?", (item['source_name'],))
+    rule = c.fetchone()
+    conn.close()
+    
+    deep_result = None
+    if rule:
+        # Use Rule
+        rule_dict = dict(rule)
+        deep_result = deep_crawl_article(item['source_url'], rule_dict)
+    else:
+        # Try default or minimal deep crawl
+        # For now, if no rule, we might just fail or use default
+        print(f"No rule found for {item['source_name']}, trying default...")
+        deep_result = deep_crawl_article(item['source_url'], {})
+
+    if deep_result and deep_result.get('content'):
+        item['deep_collected'] = True
+        # Format as HTML for display
+        item['deep_data'] = f"""
+        <h3>{deep_result.get('title', item['title'])}</h3>
+        <p><small>采集时间：{time_str}</small></p>
+        <hr>
+        <div class="article-content" style="white-space: pre-wrap;">{deep_result['content']}</div>
+        """
+    elif item.get('summary'):
+        # Fallback: Use summary if deep crawl failed but summary exists
+        logger.warning(f"Deep crawl failed for {item['source_name']}, using summary fallback.")
+        item['deep_collected'] = True
+        item['deep_data'] = f"""
+        <h3>{item['title']}</h3>
+        <p><small>采集时间：{time_str}</small></p>
+        <div class="alert alert-warning" style="background-color: #fff3cd; color: #856404; padding: 10px; border-radius: 4px; margin-bottom: 15px;">
+            <i class="layui-icon layui-icon-tips"></i> 注：该文章为动态页面或需要权限，已自动为您展示摘要内容。
+        </div>
+        <hr>
+        <div class="article-content" style="white-space: pre-wrap;">{item['summary']}</div>
+        """
+    else:
+         return jsonify({'status': 'error', 'message': 'Deep crawl failed or no content found'}), 500
+
     return jsonify({'status': 'ok', 'data': item})
 
 @collection_bp.route('/api/collection/save', methods=['POST'])

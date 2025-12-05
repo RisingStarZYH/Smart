@@ -8,7 +8,16 @@
   <style>
     body { background-color: #f2f2f2; }
     .layui-header { background-color: #393D49; }
-    .layui-layout-admin .layui-logo { color: #fff; font-weight: bold; }
+    .layui-layout-admin .layui-logo { 
+      color: #fff; 
+      font-weight: bold;
+      line-height: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      white-space: normal;
+      font-size: 14px;
+    }
     .layui-card-header { font-weight: bold; }
     .content-padding { padding: 15px; }
   </style>
@@ -37,23 +46,29 @@
       <ul class="layui-nav layui-nav-tree" lay-filter="test">
         {% if session.get('role') == 'admin' %}
         <li class="layui-nav-item {% if request.endpoint == 'admin.dashboard' %}layui-this{% endif %}">
-          <a href="{{ url_for('admin.dashboard') }}">仪表盘</a>
+          <a href="{{ url_for('admin.dashboard') }}"><i class="layui-icon layui-icon-console" style="margin-right: 5px;"></i> 仪表盘</a>
         </li>
         <li class="layui-nav-item {% if 'user' in request.endpoint %}layui-this{% endif %}">
-          <a href="{{ url_for('admin.user_list') }}">用户管理</a>
+          <a href="{{ url_for('admin.user_list') }}"><i class="layui-icon layui-icon-user" style="margin-right: 5px;"></i> 用户管理</a>
         </li>
         <li class="layui-nav-item {% if request.endpoint == 'admin.settings' %}layui-this{% endif %}">
-          <a href="{{ url_for('admin.settings') }}">系统设置</a>
+          <a href="{{ url_for('admin.settings') }}"><i class="layui-icon layui-icon-set" style="margin-right: 5px;"></i> 系统设置</a>
         </li>
         {% else %}
         <li class="layui-nav-item {% if request.endpoint == 'dashboard.index' %}layui-this{% endif %}">
-          <a href="{{ url_for('dashboard.index') }}">我的仪表盘</a>
+          <a href="{{ url_for('dashboard.index') }}"><i class="layui-icon layui-icon-console" style="margin-right: 5px;"></i> 我的仪表盘</a>
         </li>
         {% endif %}
         
         <!-- Common Modules -->
-        <li class="layui-nav-item">
-            <a href="{{ url_for('collection.collection_page') }}">数据采集管理</a>
+        <li class="layui-nav-item {% if request.endpoint == 'collection.collection_page' %}layui-this{% endif %}">
+            <a href="{{ url_for('collection.collection_page') }}"><i class="layui-icon layui-icon-engine" style="margin-right: 5px;"></i> 数据采集管理</a>
+        </li>
+        <li class="layui-nav-item {% if request.endpoint == 'monitoring.monitoring_page' %}layui-this{% endif %}">
+            <a href="{{ url_for('monitoring.monitoring_page') }}"><i class="layui-icon layui-icon-chart-screen" style="margin-right: 5px;"></i> 任务监控管理</a>
+        </li>
+        <li class="layui-nav-item {% if request.endpoint == 'ai_engine.index' %}layui-this{% endif %}">
+            <a href="{{ url_for('ai_engine.index') }}"><i class="layui-icon layui-icon-component" style="margin-right: 5px;"></i> AI引擎管理</a>
         </li>
       </ul>
     </div>

@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+
+{% block title %}任务监控管理 - {{ settings.app_name }}{% endblock %}
+
+{% block content %}
+<div class="layui-card">
+    <div class="layui-card-header">
+        数据源配置与监控
+        <button class="layui-btn layui-btn-sm layui-btn-normal" style="float: right; margin-top: 5px;" onclick="openSourceForm()">新增数据源</button>
+    </div>
+    <div class="layui-card-body">
+        <table class="layui-table" id="sourceTable">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>名称</th>
+                    <th>代码</th>
+                    <th>类型</th>
+                    <th>状态</th>
+                    <th>创建时间</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Source Form Template -->
+<div id="sourceFormTemplate" style="display:none;">
+    <div style="padding: 20px;">
+        <form class="layui-form" lay-filter="sourceForm">
+            <input type="hidden" name="id">
+            <div class="layui-form-item">
+                <label class="layui-form-label">名称</label>
+                <div class="layui-input-block">
+                    <input type="text" name="name" required lay-verify="required" placeholder="如：百度新闻" class="layui-input">
+                </div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">代码</label>
+                <div class="layui-input-block">
+                    <input type="text" name="code" required lay-verify="required" placeholder="如：baidu" class="layui-input">
+                    <div class="layui-form-mid layui-word-aux">唯一标识，用于系统内部调用</div>
+                </div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">类型</label>
+                <div class="layui-input-block">
+                    <select name="type">
+                        <option value="search">关键词搜索</option>
+                        <option value="feed">RSS/Feed</option>
+                        <option value="api">API接口</option>
+                        <option value="other">其他</option>
+                    </select>
+                </div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">配置(JSON)</label>
+                <div class="layui-input-block">
+                    <textarea name="config" placeholder='{"base_url": "..."}' class="layui-textarea" style="font-family: monospace;"></textarea>
+                </div>
+            </div>
+            <div class="layui-form-item">
+                <label class="layui-form-label">状态</label>
+                <div class="layui-input-block">
+                    <input type="checkbox" name="status" lay-skin="switch" lay-text="启用|禁用" value="1" checked>
+                </div>
+            </div>
+            <div class="layui-form-item">
+                <div class="layui-input-block">
+                    <button class="layui-btn" lay-submit lay-filter="saveSource">保存</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+layui.use(['layer', 'form', 'table', 'jquery'], function(){
+    var layer = layui.layer;
+    var form = layui.form;
+    var $ = layui.$;
+    
+    let allSources = [];
+    
+    window.loadSources = function() {
+        fetch('/api/monitoring/sources')
+        .then(res => res.json())
+        .then(res => {
+            allSources = res.data;
+            const tbody = $('#sourceTable tbody');
+            tbody.empty();
+            allSources.forEach(item => {
+                const statusHtml = item.status == 1 ? '<span class="layui-badge layui-bg-green">启用</span>' : '<span class="layui-badge layui-bg-gray">禁用</span>';
+                tbody.append(`
+                    <tr>
+                        <td>${item.id}</td>
+                        <td>${item.name}</td>
+                        <td>${item.code}</td>
+                        <td>${item.type || '-'}</td>
+                        <td>${statusHtml}</td>
+                        <td>${item.created_at}</td>
+                        <td>
+                            <button class="layui-btn layui-btn-xs" onclick="editSource(${item.id})">编辑</button>
+                            <button class="layui-btn layui-btn-xs layui-btn-danger" onclick="deleteSource(${item.id})">删除</button>
+                        </td>
+                    </tr>
+                `);
+            });
+        });
+    }
+    
+    loadSources();
+    
+    window.openSourceForm = function(id=null) {
+        const item = id ? allSources.find(r => r.id === id) : {status: 1};
+        layer.open({
+            type: 1,
+            title: id ? '编辑数据源' : '新增数据源',
+            area: ['600px', '550px'],
+            content: $('#sourceFormTemplate').html(),
+            success: function(layero, index) {
+                form.render();
+                
+                if(id) {
+                    layero.find('[name="id"]').val(item.id);
+                    layero.find('[name="name"]').val(item.name);
+                    layero.find('[name="code"]').val(item.code);
+                    layero.find('[name="type"]').val(item.type);
+                    layero.find('[name="config"]').val(item.config);
+                    layero.find('[name="status"]').prop('checked', item.status == 1);
+                }
+                form.render('checkbox');
+                form.render('select');
+                
+                form.on('submit(saveSource)', function(data){
+                    const url = id ? `/api/monitoring/sources/${id}` : '/api/monitoring/sources';
+                    const method = id ? 'PUT' : 'POST';
+                    
+                    // Handle checkbox
+                    data.field.status = data.field.status ? 1 : 0;
+                    
+                    fetch(url, {
+                        method: method,
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify(data.field)
+                    })
+                    .then(res => res.json())
+                    .then(res => {
+                        if(res.status === 'ok') {
+                            layer.close(index);
+                            layer.msg('保存成功');
+                            loadSources();
+                        } else {
+                            layer.msg('Error: ' + res.message);
+                        }
+                    });
+                    return false;
+                });
+            }
+        });
+    }
+    
+    window.editSource = function(id) {
+        openSourceForm(id);
+    }
+    
+    window.deleteSource = function(id) {
+        layer.confirm('确定删除?', function(index){
+            fetch(`/api/monitoring/sources/${id}`, {method: 'DELETE'})
+            .then(res => res.json())
+            .then(res => {
+                if(res.status === 'ok') {
+                    layer.msg('已删除');
+                    loadSources();
+                } else {
+                    layer.msg('Error: ' + res.message);
+                }
+            });
+            layer.close(index);
+        });
+    }
+});
+</script>
+{% endblock %}

@@ -44,7 +44,47 @@ def init_db():
             value TEXT
         )''')
         
+        # Collection Rules Table
+        c.execute('''CREATE TABLE IF NOT EXISTS collection_rules (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            site_name TEXT NOT NULL,
+            domain TEXT NOT NULL,
+            title_xpath TEXT,
+            content_xpath TEXT,
+            headers TEXT,
+            created_at TEXT DEFAULT (datetime('now'))
+        )''')
+        
+        # Task Monitoring (Data Sources) Table
+        c.execute('''CREATE TABLE IF NOT EXISTS data_sources (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            code TEXT UNIQUE NOT NULL,
+            type TEXT,
+            config TEXT,
+            status INTEGER DEFAULT 1,
+            created_at TEXT DEFAULT (datetime('now'))
+        )''')
+        
+        # AI Engines Table
+        c.execute('''CREATE TABLE IF NOT EXISTS ai_engines (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            provider TEXT NOT NULL,
+            api_base TEXT NOT NULL,
+            api_key TEXT NOT NULL,
+            model_name TEXT NOT NULL,
+            is_active INTEGER DEFAULT 1,
+            created_at TEXT DEFAULT (datetime('now'))
+        )''')
+        
         conn.commit()
+        
+        # Seed Default Data Sources if empty
+        c.execute("SELECT count(*) FROM data_sources")
+        if c.fetchone()[0] == 0:
+            c.execute("INSERT INTO data_sources (name, code, type, status) VALUES (?, ?, ?, ?)", ('百度新闻', 'baidu', 'search', 1))
+            c.execute("INSERT INTO data_sources (name, code, type, status) VALUES (?, ?, ?, ?)", ('新华网', 'xinhua', 'search', 1))
+            conn.commit()
         
         # Seed Default Admin if not exists
         c.execute("SELECT * FROM users WHERE username = ?", ('admin',))
